@@ -12,7 +12,7 @@
 
 - Python ≥ 3.11
 - GUI runtime: PyQt5 and PyQt-Fluent-Widgets
-- FlowChem installed and available on `PATH` (activate your FlowChem virtualenv before launching)
+- FlowChem installed and available on `PATH` (activate your FlowChem virtualenv before launching), or a [server command](#server-command) that reaches it, such as `uv run flowchem`
 
 ## Installation
 
@@ -109,10 +109,28 @@ Start and stop the FlowChem server and open the interactive API browser.
 | Server access    | Controls who can connect to the server. `This computer only` binds to `127.0.0.1`; `Local network` binds to `0.0.0.0` so other computers on the same trusted network can connect. |
 | Debug mode       | Passes `--debug` to FlowChem for verbose log output.                                                                                                                              |
 | Simulation mode  | Launches `flowchem-sim` instead of `flowchem`. All device drivers are replaced with simulated counterparts — no physical hardware required.                                       |
+| Command          | The command that **Start** runs. It follows the settings above and the config path, and you can edit it for your installation — see [Server command](#server-command).            |
+| Reset            | Discards your edits to the command and restores the default.                                                                                                                      |
 | Start / Stop     | Single toggle button. Starts or stops the server process.                                                                                                                         |
 | Open API browser | Opens `<server address>/docs` in the system browser.                                                                                                                              |
 
-> The address field, server access selector, debug checkbox, and simulation mode checkbox are disabled while the server is running.
+> The address field, server access selector, debug checkbox, simulation mode checkbox, and command field are disabled while the server is running.
+
+#### Server command
+
+The **Command** field shows exactly what **Start** runs, for example:
+
+```text
+flowchem-sim "D:\Lab configs\config.toml" --host 127.0.0.1 --debug
+```
+
+By default it is `flowchem …`, or `uv run flowchem …` when `flowchem` is not on `PATH` but `uv` is. If FlowChem is installed somewhere else, edit the command to match:
+
+- Put a launcher in front, such as `uv run` or `uv run --project C:\path\to\project`. `uv run` updates that project's environment before every start; use `uv run --no-sync` to skip this, for example on an offline lab PC.
+- Replace `flowchem` with its full path, such as `C:\envs\flowchem\Scripts\flowchem.exe`.
+- Add other FlowChem options at the end, such as `--log server.log`.
+
+The program name (`flowchem` or `flowchem-sim`), the config file, `--host`, and `--debug` always follow the settings above; everything else you type is kept. Wrap paths that contain spaces in double quotes. Your edits are remembered between sessions, and **Reset** restores the default. A command that runs neither `flowchem` nor `flowchem-sim`, such as a script of your own, runs exactly as typed, and the settings above don't change it.
 
 ---
 

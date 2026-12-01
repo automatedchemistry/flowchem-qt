@@ -56,7 +56,9 @@ class MainWindow(QMainWindow):
         self.server_manager = ServerManager(self)
 
         self.config_tab = ConfigTab(settings=self._settings)
-        self.server_tab = ServerTab(self.server_manager, self.config_tab)
+        self.server_tab = ServerTab(
+            self.server_manager, self.config_tab, settings=self._settings
+        )
         self.discover_tab = DiscoverTab(self.config_tab)
         self.logs_tab = LogsTab(settings=self._settings)
 

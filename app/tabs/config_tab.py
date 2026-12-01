@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from PyQt5.QtCore import QSettings
+from PyQt5.QtCore import QSettings, pyqtSignal
 from PyQt5.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
@@ -16,6 +16,8 @@ _TOML_FILTER = "TOML files (*.toml);;All files (*)"
 
 
 class ConfigTab(QWidget):
+    config_path_changed = pyqtSignal(str)
+
     def __init__(self, parent=None, settings: QSettings | None = None):
         super().__init__(parent)
         self._settings = (
@@ -48,6 +50,7 @@ class ConfigTab(QWidget):
         browse_btn.clicked.connect(self._browse)
         load_btn.clicked.connect(self._load)
         self.save_btn.clicked.connect(self._save)
+        self.path_edit.textChanged.connect(self.config_path_changed)
 
         saved = self._settings.value("config_path", "")
         if saved:

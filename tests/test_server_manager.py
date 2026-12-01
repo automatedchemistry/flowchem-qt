@@ -1,3 +1,5 @@
+from PyQt5.QtCore import QProcess
+
 from app.server_manager import ServerManager
 
 
@@ -16,27 +18,35 @@ def make_manager():
     return manager, fake_proc
 
 
-def test_start_defaults_to_localhost_host():
+def test_start_runs_the_given_command():
     manager, proc = make_manager()
 
-    manager.start("config.toml")
+    manager.start(["flowchem", "config.toml", "--host", "127.0.0.1"])
 
     assert proc.calls == [("flowchem", ["config.toml", "--host", "127.0.0.1"])]
 
 
-def test_start_can_expose_on_local_network():
+def test_start_runs_a_launcher_with_its_arguments():
     manager, proc = make_manager()
 
-    manager.start("config.toml", host="0.0.0.0")
-
-    assert proc.calls == [("flowchem", ["config.toml", "--host", "0.0.0.0"])]
-
-
-def test_start_keeps_debug_and_simulation_options():
-    manager, proc = make_manager()
-
-    manager.start("config.toml", debug=True, sim=True, host="0.0.0.0")
+    manager.start(
+        ["uv", "run", "flowchem-sim", "config.toml", "--host", "0.0.0.0", "--debug"]
+    )
 
     assert proc.calls == [
-        ("flowchem-sim", ["config.toml", "--host", "0.0.0.0", "--debug"])
+        (
+            "uv",
+            ["run", "flowchem-sim", "config.toml", "--host", "0.0.0.0", "--debug"],
+        )
     ]
+
+
+def test_failed_start_names_the_program():
+    manager, _proc = make_manager()
+    errors = []
+    manager.error.connect(errors.append)
+
+    manager.start(["uv", "run", "flowchem", "config.toml"])
+    manager._on_error(QProcess.FailedToStart)
+
+    assert errors == ["Failed to start — is 'uv' on your PATH?"]

@@ -1,8 +1,10 @@
 from loguru import logger
 from PyQt5.QtCore import QObject, QProcess, QTimer, pyqtSignal
 
+from app.server_command import join_command
+
 _PROC_ERRORS = {
-    QProcess.FailedToStart: "Failed to start — is 'flowchem' on your PATH?",
+    QProcess.FailedToStart: "Failed to start — is '{program}' on your PATH?",
     QProcess.Crashed: "Process crashed unexpectedly",
     QProcess.Timedout: "Process timed out",
     QProcess.WriteError: "Write error communicating with process",
@@ -20,6 +22,7 @@ class ServerManager(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._program = ""
         self._proc = QProcess(self)
         self._proc.readyReadStandardOutput.connect(self._on_stdout)
         self._proc.readyReadStandardError.connect(self._on_stderr)
@@ -27,22 +30,11 @@ class ServerManager(QObject):
         self._proc.finished.connect(self._on_finished)
         self._proc.errorOccurred.connect(self._on_error)
 
-    def start(
-        self,
-        config_path: str,
-        debug: bool = False,
-        sim: bool = False,
-        host: str = "127.0.0.1",
-    ):
-        exe = "uv"
-        args = (
-            ["run"]
-            + ["flowchem-sim" if sim else "flowchem"]
-            + [config_path, "--host", host]
-            + (["--debug"] if debug else [])
-        )
-        logger.info(f"Starting: {exe} {' '.join(args)}")
-        self._proc.start(exe, args)
+    def start(self, command: list[str]):
+        program, *args = command
+        self._program = program
+        logger.info(f"Starting: {join_command(command)}")
+        self._proc.start(program, args)
 
     def stop(self):
         if not self.is_running():
@@ -68,7 +60,9 @@ class ServerManager(QObject):
         self.stderr_ready.emit(text)
 
     def _on_error(self, error):
-        msg = _PROC_ERRORS.get(error, f"Process error ({error})")
+        msg = _PROC_ERRORS.get(error, f"Process error ({error})").format(
+            program=self._program
+        )
         logger.error(f"FlowChem process error: {msg}")
         self.error.emit(msg)
 
