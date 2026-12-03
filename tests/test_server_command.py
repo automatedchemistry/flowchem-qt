@@ -3,6 +3,7 @@ import pytest
 from app.server_command import (
     ServerOptions,
     apply_server_options,
+    autodiscover_command,
     default_command,
     default_launcher,
     join_command,
@@ -169,3 +170,81 @@ def test_default_is_plain_flowchem_when_nothing_is_found(monkeypatch):
     assert default_command(ServerOptions("config.toml")) == (
         "flowchem config.toml --host 127.0.0.1"
     )
+
+
+@pytest.mark.parametrize(
+    ("server_command", "expected"),
+    [
+        (
+            "flowchem config.toml --host 127.0.0.1 --debug",
+            ["flowchem-autodiscover", "--assume-yes"],
+        ),
+        (
+            r'uv run --project "D:\My Files\lab" flowchem-sim config.toml',
+            [
+                "uv",
+                "run",
+                "--project",
+                r"D:\My Files\lab",
+                "flowchem-autodiscover",
+                "--assume-yes",
+            ],
+        ),
+        (
+            # A folder called flowchem in the launcher is not the program.
+            r"uv run --project D:\flowchem flowchem config.toml",
+            [
+                "uv",
+                "run",
+                "--project",
+                r"D:\flowchem",
+                "flowchem-autodiscover",
+                "--assume-yes",
+            ],
+        ),
+        (
+            r"C:\envs\flowchem\Scripts\flowchem.exe config.toml --log server.log",
+            [r"C:\envs\flowchem\Scripts\flowchem-autodiscover.exe", "--assume-yes"],
+        ),
+        (
+            "uv run python -m flowchem.sim config.toml",
+            [
+                "uv",
+                "run",
+                "python",
+                "-m",
+                "flowchem.utils.device_finder",
+                "--assume-yes",
+            ],
+        ),
+    ],
+)
+def test_autodiscover_reaches_flowchem_like_the_server_command(
+    server_command, expected
+):
+    assert autodiscover_command(server_command) == expected
+
+
+@pytest.mark.parametrize("server_command", ["", "run-flowchem.bat config.toml"])
+def test_autodiscover_without_flowchem_command_uses_uv_when_only_uv_is_on_path(
+    monkeypatch, server_command
+):
+    monkeypatch.setattr("app.server_command.shutil.which", fake_which("uv"))
+
+    assert autodiscover_command(server_command) == [
+        "uv",
+        "run",
+        "flowchem-autodiscover",
+        "--assume-yes",
+    ]
+
+
+def test_autodiscover_without_flowchem_command_prefers_the_script_on_path(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "app.server_command.shutil.which",
+        fake_which("flowchem-autodiscover", "uv"),
+    )
+
+    assert autodiscover_command("") == ["flowchem-autodiscover", "--assume-yes"]

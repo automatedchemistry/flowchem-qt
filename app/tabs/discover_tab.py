@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from PyQt5.QtCore import QProcess
 from PyQt5.QtWidgets import (
     QHBoxLayout,
@@ -9,6 +11,9 @@ from PyQt5.QtWidgets import (
 from qfluentwidgets import PrimaryPushButton, PushButton
 from loguru import logger
 
+from app.server_command import autodiscover_command, join_command
+from app.server_manager import PROCESS_ERRORS
+
 _WARNING = (
     "Autodiscover communicates over serial ports.\n"
     "Unsupported devices could be placed in an unsafe state.\n\n"
@@ -17,9 +22,21 @@ _WARNING = (
 
 
 class DiscoverTab(QWidget):
-    def __init__(self, config_tab, parent=None):
+    def __init__(
+        self,
+        config_tab,
+        parent=None,
+        *,
+        command: Callable[[], list[str]] | None = None,
+    ):
+        """``command`` returns the autodiscover command line when Run is clicked.
+
+        The main window passes one that follows the Server tab's command.
+        """
         super().__init__(parent)
         self._cfg = config_tab
+        self._command = command or (lambda: autodiscover_command(""))
+        self._program = ""
         self._proc = QProcess(self)
 
         self.output = QPlainTextEdit(readOnly=True)
@@ -49,6 +66,7 @@ class DiscoverTab(QWidget):
             lambda: self._append(self._proc.readAllStandardError().data())
         )
         self._proc.finished.connect(self._on_finished)
+        self._proc.errorOccurred.connect(self._on_error)
 
     def _run(self):
         reply = QMessageBox.warning(
@@ -59,10 +77,12 @@ class DiscoverTab(QWidget):
         )
         if reply != QMessageBox.Ok:
             return
+        command = self._command()
+        self._program, *args = command
         self.output.clear()
         self.copy_btn.setEnabled(False)
-        logger.info("Running flowchem-autodiscover")
-        self._proc.start("flowchem-autodiscover", ["--assume-yes"])
+        logger.info(f"Running autodiscover: {join_command(command)}")
+        self._proc.start(self._program, args)
 
     def _append(self, data: bytes):
         text = data.decode(errors="replace").rstrip()
@@ -72,6 +92,15 @@ class DiscoverTab(QWidget):
     def _on_finished(self, exit_code, _status):
         logger.info(f"Autodiscover finished (exit code {exit_code})")
         self.copy_btn.setEnabled(bool(self.output.toPlainText()))
+
+    def _on_error(self, error):
+        # Without this, a program that can't be found fails silently: QProcess
+        # does not emit finished when the process never started.
+        msg = PROCESS_ERRORS.get(error, f"Process error ({error})").format(
+            program=self._program
+        )
+        logger.error(f"Autodiscover process error: {msg}")
+        self.output.appendPlainText(msg)
 
     def _copy_to_editor(self):
         self._cfg.set_content(self.output.toPlainText())
