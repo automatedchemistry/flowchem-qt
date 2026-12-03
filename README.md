@@ -138,6 +138,8 @@ The program name (`flowchem` or `flowchem-sim`), the config file, `--host`, and 
 
 Run `flowchem-autodiscover` to detect connected devices and generate a starter config.
 
+Autodiscover reaches FlowChem the same way as the [server command](#server-command): with the same launcher in front (`uv run --project C:\path\to\project flowchem-autodiscover`), or from the same folder when the command gives the full path to `flowchem.exe`. If it can't be started, the error appears in the output area.
+
 <p align="center">
   <img src="resources/discover.png" alt="Discover tab" width="480"/>
 </p>
@@ -183,41 +185,3 @@ Right-click the tray icon to access:
 | Start server | Starts the FlowChem server (uses the config path set in the Config editor). |
 | Stop server  | Stops the running server.                                                   |
 | Quit         | Fully exits the application.                                                |
-
----
-
-## Building a standalone Windows executable
-
-Build a single self-contained `FlowChemQt.exe` with [Nuitka](https://nuitka.net/) (already a project dependency). From the project root:
-
-```sh
-.\.venv\Scripts\python.exe -m nuitka `
-  --standalone `
-  --jobs=8 `
-  --msvc=latest `
-  --lto=yes `
-  --onefile `
-  --enable-plugin=pyqt5 `
-  --windows-console-mode=disable `
-  --windows-icon-from-ico="resources\icons\flowchem_app_icon.ico" `
-  --output-filename="FlowChemQt.exe" `
-  --include-package=app `
-  --include-package=qfluentwidgets `
-  --include-data-dir="resources=resources" `
-  --output-dir=dist `
-  --company-name="FlowChem" `
-  --product-name="FlowChem Manager" `
-  --file-version="0.0.7" `
-  main.py
-```
-
-The resulting exe is written to `dist\FlowChemQt.exe`. Notes:
-
-- `--onefile` produces a single distributable exe. Drop it and keep `--standalone` for faster-to-launch folder mode.
-- `--jobs=8` parallelises compilation; set it to your CPU core count.
-- Nuitka builds are platform-native, so build on Windows for Windows.
-- On repeated builds the bytecode/ccache/compression caches are enabled by default, so later builds are faster than the first.
-
-### Automatic builds on GitHub
-
-The [publish](.github/workflows/publish.yml) workflow (triggered by a `v*` tag or manually) builds the same exe on a Windows runner, reads the version from `pyproject.toml`, uploads it as a build artifact, and on a tag push attaches it to the GitHub Release so users can download it directly from **Releases**.

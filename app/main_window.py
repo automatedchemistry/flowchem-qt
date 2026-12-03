@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (
 )
 from qfluentwidgets import PushButton
 
+from app.server_command import autodiscover_command
 from app.server_manager import ServerManager
 from app.tabs.config_tab import ConfigTab
 from app.tabs.discover_tab import DiscoverTab
@@ -59,7 +60,11 @@ class MainWindow(QMainWindow):
         self.server_tab = ServerTab(
             self.server_manager, self.config_tab, settings=self._settings
         )
-        self.discover_tab = DiscoverTab(self.config_tab)
+        # Autodiscover reaches FlowChem the way the server command does.
+        self.discover_tab = DiscoverTab(
+            self.config_tab,
+            command=lambda: autodiscover_command(self.server_tab.command_edit.text()),
+        )
         self.logs_tab = LogsTab(settings=self._settings)
 
         tabs = QTabWidget()

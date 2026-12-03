@@ -3,7 +3,7 @@ from PyQt5.QtCore import QObject, QProcess, QTimer, pyqtSignal
 
 from app.server_command import join_command
 
-_PROC_ERRORS = {
+PROCESS_ERRORS = {
     QProcess.FailedToStart: "Failed to start — is '{program}' on your PATH?",
     QProcess.Crashed: "Process crashed unexpectedly",
     QProcess.Timedout: "Process timed out",
@@ -60,7 +60,7 @@ class ServerManager(QObject):
         self.stderr_ready.emit(text)
 
     def _on_error(self, error):
-        msg = _PROC_ERRORS.get(error, f"Process error ({error})").format(
+        msg = PROCESS_ERRORS.get(error, f"Process error ({error})").format(
             program=self._program
         )
         logger.error(f"FlowChem process error: {msg}")

@@ -407,13 +407,12 @@ wheels = [
 
 [[package]]
 name = "flowchem-qt"
-version = "0.0.7"
+version = "0.0.8"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
     { name = "flowchem" },
     { name = "loguru" },
-    { name = "nuitka" },
     { name = "pyqt-fluent-widgets" },
     { name = "pyqt5" },
     { name = "pyqt5-qt5", marker = "sys_platform == 'win32'" },
@@ -431,7 +430,6 @@ requires-dist = [
     { name = "click" },
     { name = "flowchem", specifier = ">=1.1" },
     { name = "loguru", specifier = ">=0.7" },
-    { name = "nuitka", specifier = ">=4.3.5" },
     { name = "pyqt-fluent-widgets", specifier = ">=1.11.2" },
     { name = "pyqt5", specifier = "~=5.15.11" },
     { name = "pyqt5-qt5", marker = "sys_platform == 'win32'", specifier = "==5.15.2" },
@@ -576,12 +574,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/d6/54/cfe61301667036ec9
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl", hash = "sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8", size = 9979, upload-time = "2022-08-14T12:40:09.779Z" },
 ]
-
-[[package]]
-name = "nuitka"
-version = "4.3.5"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/5f/ec/a9a448d2c429865483fdecf3e4d60e4dcdb8738085337cbd2482ec6468ef/nuitka-4.3.5.tar.gz", hash = "sha256:ca1dabc274b95efa7a46597f464ec27484b30f32cb89872d14d66541284d4f01", size = 4780637, upload-time = "2026-11-08T13:01:00.034Z" }
 
 [[package]]
 name = "numpy"

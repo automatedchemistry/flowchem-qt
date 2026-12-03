@@ -4,6 +4,9 @@ The Server tab shows this command and lets the user edit it, for example to put
 a launcher such as ``uv run`` in front of it. The parts that the tab's settings
 control (the program name, the config file, ``--host`` and ``--debug``) are kept
 in step with those settings; everything else the user typed is left alone.
+
+The Discover tab runs ``flowchem-autodiscover`` the same way the server command
+runs flowchem (``autodiscover_command``), so one edit makes both work.
 """
 
 import shutil
@@ -15,6 +18,12 @@ _SIM_SCRIPT = "flowchem-sim"
 _MODULE = "flowchem"
 _SIM_MODULE = "flowchem.sim"
 _MODULE_FLAGS = ("-m", "--module")
+
+_AUTODISCOVER_SCRIPT = "flowchem-autodiscover"
+# The module behind flowchem's flowchem-autodiscover console script.
+_AUTODISCOVER_MODULE = "flowchem.utils.device_finder"
+# The Discover tab asks for confirmation itself, so autodiscover must not ask.
+_AUTODISCOVER_ARGS = ("--assume-yes",)
 
 # flowchem's own options (``flowchem --help``). In flowchem, -h means --host.
 _HOST_OPTIONS = ("--host", "-h")
@@ -72,14 +81,14 @@ def join_command(args: list[str]) -> str:
     return " ".join(_quote(arg) for arg in args)
 
 
-def default_launcher() -> list[str]:
-    """What to put in front of ``flowchem`` so that it can be found.
+def default_launcher(script: str = _SCRIPT) -> list[str]:
+    """What to put in front of ``script`` (``flowchem``) so that it can be found.
 
-    Nothing when ``flowchem`` is on PATH (pip, a virtualenv, the .bat launcher or
-    ``uv run flowchem-qt``); ``uv run`` when only uv is, as with the standalone
-    exe started from a uv project.
+    Nothing when ``script`` is on PATH (pip, a virtualenv, the .bat launcher or
+    ``uv run flowchem-qt``); ``uv run`` when only uv is, for a FlowChem that
+    lives in a uv project.
     """
-    if shutil.which(_SCRIPT):
+    if shutil.which(script):
         return []
     if shutil.which("uv"):
         return ["uv", "run"]
@@ -115,6 +124,28 @@ def apply_server_options(command: str, options: ServerOptions) -> str | None:
             *_user_args(args[index + 1 :]),
         ]
     )
+
+
+def autodiscover_command(server_command: str) -> list[str]:
+    """The command that runs ``flowchem-autodiscover``.
+
+    It reaches FlowChem the way ``server_command`` does: with the same launcher in
+    front (``uv run --project ...``), from the same folder when flowchem is given
+    as a path, and as a module when flowchem runs with ``python -m``. A command
+    that does not run flowchem falls back to the bare ``flowchem-autodiscover``,
+    found like the default server command (``default_launcher``).
+    """
+    args = split_command(server_command)
+    found = _find_program(args)
+    if found is None:
+        launcher = default_launcher(_AUTODISCOVER_SCRIPT)
+        return [*launcher, _AUTODISCOVER_SCRIPT, *_AUTODISCOVER_ARGS]
+    index, is_module = found
+    if is_module:
+        program = _AUTODISCOVER_MODULE
+    else:
+        program = _renamed(args[index], _AUTODISCOVER_SCRIPT)
+    return [*args[:index], program, *_AUTODISCOVER_ARGS]
 
 
 def _quote(arg: str) -> str:
@@ -155,10 +186,15 @@ def _program(arg: str, *, is_module: bool, sim: bool) -> str:
     """``arg`` switched to flowchem or flowchem-sim, keeping its folder and .exe."""
     if is_module:
         return _SIM_MODULE if sim else _MODULE
+    return _renamed(arg, _SIM_SCRIPT if sim else _SCRIPT)
+
+
+def _renamed(arg: str, script: str) -> str:
+    """``arg`` with its program name replaced by ``script``, keeping folder and .exe."""
     name = _file_name(arg)
     folder = arg[: len(arg) - len(name)]
     suffix = name[-4:] if name.lower().endswith(".exe") else ""
-    return folder + (_SIM_SCRIPT if sim else _SCRIPT) + suffix
+    return folder + script + suffix
 
 
 def _user_args(args: list[str]) -> list[str]:

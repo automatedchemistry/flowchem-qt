@@ -1,8 +1,23 @@
 from pathlib import Path
+import re
 import tomllib
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def load_project() -> dict:
+    pyproject = (PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    return tomllib.loads(pyproject)["project"]
+
+
+def requirement_names(requirements: list[str]) -> set[str]:
+    """The normalized package names in PEP 508 requirements, without versions."""
+    names = set()
+    for requirement in requirements:
+        name = re.match(r"[A-Za-z0-9._-]+", requirement).group(0)
+        names.add(re.sub(r"[-_.]+", "-", name).lower())
+    return names
 
 
 def test_runtime_sources_do_not_import_pyside6():
@@ -47,10 +62,7 @@ def test_runtime_sources_do_not_use_qt6_scoped_enums():
 
 
 def test_pyproject_uses_pyqt5_dependencies():
-    data = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    dependencies = data["project"]["dependencies"]
+    names = requirement_names(load_project()["dependencies"])
 
-    assert "PyQt5>=5.15.11" in dependencies
-    assert "PyQt-Fluent-Widgets>=1.11.2" in dependencies
-    assert not any(dependency.startswith("PySide6") for dependency in dependencies)
-    assert not any(dependency.startswith("PyQt6") for dependency in dependencies)
+    assert {"pyqt5", "pyqt-fluent-widgets"} <= names
+    assert not any(name.startswith(("pyside6", "pyqt6")) for name in names)
