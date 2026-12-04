@@ -26,7 +26,8 @@ Download `FlowChem-Manager-<version>-setup.exe` from the [Releases](https://gith
 - Start **FlowChem Manager** from the Start menu, or from the desktop shortcut if you chose one.
 - The installer isn't code-signed yet, so Windows SmartScreen may warn about it: click **More info**, then **Run anyway**.
 - When the server first starts, Windows Firewall may ask whether **Python** can use the network. Allow it if other computers on your network should reach the server.
-- To update, run the newer installer. To remove the app, use **Settings → Apps**. Your settings are kept either way.
+- **Updates:** once a day, the app checks GitHub for a newer version. When there is one, an update icon appears beside the theme button. Hover over it to see what's new, and click it to install the update: FlowChem Manager closes and starts again when it's done. Stop the server first. Installs for all users ask for administrator rights during the update. Running a newer installer yourself works too.
+- To remove the app, use **Settings → Apps**. Your settings are kept.
 
 ### With pip
 
@@ -42,6 +43,12 @@ pip install -e .
 
 For development, use a fresh virtual environment when switching Qt bindings. The QFluentWidgets PyQt5, PyQt6, PySide2, and PySide6 packages all provide the same `qfluentwidgets` import package, so they should not be installed together.
 
+### Versions
+
+flowchem-qt and FlowChem share version numbers: flowchem-qt 1.2.0 ships and requires FlowChem 1.2.0. A new flowchem-qt is released whenever FlowChem releases a new version, and changes to flowchem-qt in between ship with that release.
+
+### Licenses
+
 PyQt5 and PyQt-Fluent-Widgets are GPL/commercial-license runtime dependencies. The FlowChem Qt application license is unchanged, but downstream distribution should account for those dependency licenses. The Windows installer redistributes them, along with Qt (LGPL) and Python; `THIRD-PARTY-NOTICES.txt` in the install folder lists every bundled package and its license.
 
 ### Building the Windows installer
@@ -53,6 +60,17 @@ python scripts\build_installer.py
 ```
 
 The script downloads the python.org embeddable Python, installs flowchem-qt and the versions pinned in `uv.lock` into it, checks that the app and FlowChem run with it, and writes `dist\FlowChem-Manager-<version>-setup.exe`. Without Inno Setup it stops before that last step, leaving the installer's contents in `build\installer\stage`. CI builds and tests the installer (`.github/workflows/installer.yml`), and attaches it to the GitHub Release of every version tag.
+
+### Releasing
+
+Releases follow FlowChem's. Every day, the FlowChem update workflow (`.github/workflows/flowchem-update.yml`) checks PyPI. When FlowChem has published a new version, it moves flowchem-qt to the same version on a branch, runs the tests and the installer checks there, and opens a pull request. Merge it, then push the tag:
+
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+The Publish workflow then releases to PyPI and creates the GitHub Release with the installer, and installed apps offer the update within a day.
 
 ## Usage
 
@@ -149,7 +167,9 @@ The **Command** field shows exactly what **Start** runs, for example:
 flowchem-sim "D:\Lab configs\config.toml" --host 127.0.0.1 --debug
 ```
 
-By default it is `flowchem …`, or `uv run flowchem …` when `flowchem` is not on `PATH` but `uv` is. In the app installed with the [Windows installer](#windows-installer-recommended), the default runs the bundled FlowChem with the app's own Python: `"C:\Program Files\FlowChem Manager\python\python.exe" -I -m flowchem …`, where `-I` keeps packages installed for your user account out of it. If you edited the command in an earlier FlowChem Manager, your edit carries over; click **Reset** to use the bundled FlowChem.
+By default it is `flowchem …`, or `uv run flowchem …` when `flowchem` is not on `PATH` but `uv` is.
+
+The app installed with the [Windows installer](#windows-installer-recommended) doesn't show the **Command** field: it always runs its bundled FlowChem with its own Python (`"C:\Program Files\FlowChem Manager\python\python.exe" -I -m flowchem …`, where `-I` keeps packages installed for your user account out of it), whatever command another FlowChem Manager saved.
 
 If FlowChem is installed somewhere else, edit the command to match:
 

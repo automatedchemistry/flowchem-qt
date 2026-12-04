@@ -82,12 +82,21 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\python\pythonw.exe"; Paramete
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: "{#AppParameters}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
+; After an update started from the app's update icon (setup /SILENT /RELAUNCH=1),
+; start the new version again, as the user rather than as administrator.
+Filename: "{app}\python\pythonw.exe"; Parameters: "{#AppParameters}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 
 [UninstallDelete]
 ; Also remove what was created after installation, such as bytecode caches.
 Type: filesandordirs; Name: "{app}\python"
 
 [Code]
+// The app's update icon passes /RELAUNCH=1 (see installer_command in app/updates.py).
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;

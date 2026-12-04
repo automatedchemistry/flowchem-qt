@@ -537,12 +537,13 @@ wheels = [
 
 [[package]]
 name = "flowchem-qt"
-version = "0.0.8"
+version = "1.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
     { name = "flowchem" },
     { name = "loguru" },
+    { name = "packaging" },
     { name = "pyqt-fluent-widgets" },
     { name = "pyqt5" },
     { name = "pyqt5-qt5", marker = "sys_platform == 'win32'" },
@@ -557,8 +558,9 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "click" },
-    { name = "flowchem", specifier = ">=1.1" },
+    { name = "flowchem", specifier = "==1.2.0" },
     { name = "loguru", specifier = ">=0.7" },
+    { name = "packaging" },
     { name = "pyqt-fluent-widgets", specifier = ">=1.11.2" },
     { name = "pyqt5", specifier = "~=5.15.11" },
     { name = "pyqt5-qt5", marker = "sys_platform == 'win32'", specifier = "==5.15.2" },

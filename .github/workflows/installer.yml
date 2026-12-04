@@ -1,12 +1,20 @@
 name: Windows installer
 
-# Builds the FlowChem Manager installer (scripts/build_installer.py), installs it
-# silently, checks the installed app, and uninstalls it. publish.yml calls this
-# workflow on release tags and attaches the installer to the GitHub Release.
+# Runs the tests, then builds the FlowChem Manager installer
+# (scripts/build_installer.py), installs it silently, checks the installed app,
+# and uninstalls it. publish.yml calls this workflow on release tags and attaches
+# the installer to the GitHub Release; flowchem-update.yml calls it to test a
+# FlowChem update before opening its pull request.
 
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      ref:
+        description: Branch or tag to test. Empty means the one that started the run.
+        type: string
+        required: false
+        default: ""
   pull_request:
     paths:
       - "installer/**"
@@ -26,6 +34,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -34,6 +44,12 @@ jobs:
 
       - name: Set up uv
         uses: astral-sh/setup-uv@v10.4.2
+
+      # The versions in uv.lock, with the Python the installer bundles.
+      - name: Run the tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run --frozen --python 3.14 --extra test pytest -q
 
       - name: Install Inno Setup
         run: |

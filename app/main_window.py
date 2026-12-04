@@ -12,7 +12,7 @@ from PyQt5.QtWidgets import (
     QStatusBar,
     QTabWidget,
 )
-from qfluentwidgets import PushButton
+from qfluentwidgets import FluentIcon, PrimaryToolButton, PushButton
 
 from app.bundle import bundled_python
 from app.server_command import autodiscover_command
@@ -22,6 +22,13 @@ from app.tabs.discover_tab import DiscoverTab
 from app.tabs.logs_tab import LogsTab
 from app.tabs.server_tab import ServerTab
 from app.theme import DARK_THEME, LIGHT_THEME, THEME_KEY, apply_theme, load_theme
+from app.updates import (
+    Update,
+    UpdateChecker,
+    current_version,
+    start_installer,
+    tooltip as update_tooltip,
+)
 from app.windows_launcher import (
     ICON_PATH,
     PROJECT_ROOT,
@@ -91,6 +98,11 @@ class MainWindow(QMainWindow):
         status_bar.addPermanentWidget(self.shortcut_btn)
         # The Windows installer creates the shortcuts for the installed app.
         self.shortcut_btn.setVisible(IS_WINDOWS and bundled_python() is None)
+        # Shown only when the installed app finds an update; see app/updates.py.
+        self.update_btn = PrimaryToolButton(FluentIcon.UPDATE)
+        self.update_btn.clicked.connect(self._install_update)
+        status_bar.addPermanentWidget(self.update_btn)
+        self.update_btn.hide()
         self.theme_btn = PushButton()
         self.theme_btn.clicked.connect(self._toggle_theme)
         self._update_theme_button()
@@ -106,6 +118,75 @@ class MainWindow(QMainWindow):
         qt_app = QApplication.instance()
         if qt_app is not None:
             qt_app.aboutToQuit.connect(self.logs_tab.close_autosave)
+
+        # Only the installed app updates itself; pip installs are updated with pip.
+        self._update: Update | None = None
+        self.update_checker: UpdateChecker | None = None
+        if bundled_python() is not None:
+            self.update_checker = UpdateChecker(current_version(), self)
+            self.update_checker.update_found.connect(self._on_update_found)
+            self.update_checker.progress.connect(self._on_update_progress)
+            self.update_checker.downloaded.connect(self._run_installer)
+            self.update_checker.failed.connect(self._on_update_failed)
+            self.update_checker.start()
+
+    def _on_update_found(self, update: Update):
+        if self.update_checker is None:
+            return
+        self._update = update
+        self.update_btn.setToolTip(update_tooltip(update, self.update_checker.current))
+        self.update_btn.setEnabled(True)
+        self.update_btn.show()
+
+    def _install_update(self):
+        if self._update is None or self.update_checker is None:
+            return
+        if self.server_manager.is_running():
+            self._ask_to_stop_server()
+            return
+        answer = QMessageBox.question(
+            self,
+            "Install update?",
+            f"Install FlowChem Manager and FlowChem {self._update.version}?\n\n"
+            "FlowChem Manager closes during the update and starts again when "
+            "it's done.",
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.Yes,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self.update_btn.setEnabled(False)
+        self.statusBar().showMessage("Downloading update…")
+        self.update_checker.download(self._update)
+
+    def _on_update_progress(self, percent: int):
+        self.statusBar().showMessage(f"Downloading update… {percent} %")
+
+    def _run_installer(self, installer: Path):
+        if self.server_manager.is_running():  # started during the download
+            self.update_btn.setEnabled(True)
+            self.statusBar().clearMessage()
+            self._ask_to_stop_server()
+            return
+        try:
+            start_installer(installer)
+        except OSError as error:
+            self._on_update_failed(f"Could not start {installer.name}: {error}")
+            return
+        QApplication.quit()
+
+    def _on_update_failed(self, message: str):
+        self.update_btn.setEnabled(True)
+        self.statusBar().showMessage("Update failed", 5000)
+        QMessageBox.warning(self, "Update failed", message)
+
+    def _ask_to_stop_server(self):
+        QMessageBox.information(
+            self,
+            "Stop the server first",
+            "Stop the FlowChem server before updating: the update closes "
+            "FlowChem Manager.",
+        )
 
     def _create_shortcut(self):
         desktop = QStandardPaths.writableLocation(QStandardPaths.DesktopLocation)

@@ -4,16 +4,19 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "flowchem-qt"
-version = "0.0.8"
+# Always the same as the FlowChem version pinned below: each flowchem-qt release
+# ships exactly that FlowChem (scripts/flowchem_update.py keeps them in step).
+version = "1.2.0"
 requires-python = ">=3.11"
 dependencies = [
-    "flowchem>=1.1",
+    "flowchem==1.2.0",
     "PyQt5 ~= 5.15.11",
     "pyqt5-qt5==5.15.2; sys_platform == 'win32'",
     "PyQt-Fluent-Widgets>=1.11.2",
     "tomli-w>=1.0",
     "loguru>=0.7",
     "click",
+    "packaging",
 ]
 
 [project.optional-dependencies]

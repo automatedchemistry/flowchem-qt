@@ -243,3 +243,63 @@ def test_settings_are_disabled_while_running():
     tab._on_stopped(0)
 
     assert all(control.isEnabled() for control in controls)
+
+
+BUNDLED_PYTHON = r"C:\Program Files\FlowChem Manager\python\python.exe"
+
+
+@pytest.fixture
+def installed_app(monkeypatch):
+    """Run as the app from the Windows installer, with its own Python."""
+    from pathlib import Path
+
+    python = Path(BUNDLED_PYTHON)
+    monkeypatch.setattr("app.tabs.server_tab.bundled_python", lambda: python)
+    monkeypatch.setattr("app.server_command.bundled_python", lambda: python)
+
+
+def test_other_installs_show_the_command():
+    tab, _manager = make_tab()
+
+    assert not tab.command_label.isHidden()
+    assert not tab.command_box.isHidden()
+
+
+def test_installed_app_hides_the_command(installed_app):
+    tab, _manager = make_tab()
+
+    assert tab.command_label.isHidden()
+    assert tab.command_box.isHidden()
+
+
+def test_installed_app_ignores_commands_saved_by_other_installs(installed_app):
+    saved = FakeSettings(
+        {"server_command": "uv run flowchem old.toml --host 127.0.0.1"}
+    )
+
+    tab, _manager = make_tab(settings=saved)
+
+    assert tab.command_edit.text() == (
+        f'"{BUNDLED_PYTHON}" -I -m flowchem config.toml --host 127.0.0.1'
+    )
+
+
+def test_installed_app_starts_its_bundled_flowchem_and_simulator(installed_app):
+    tab, manager = make_tab()
+
+    tab._toggle()
+    tab.sim_chk.setChecked(True)
+    tab._toggle()
+
+    assert manager.start_calls == [
+        [BUNDLED_PYTHON, "-I", "-m", "flowchem", "config.toml", "--host", "127.0.0.1"],
+        [
+            BUNDLED_PYTHON,
+            "-I",
+            "-m",
+            "flowchem.sim",
+            "config.toml",
+            "--host",
+            "127.0.0.1",
+        ],
+    ]
