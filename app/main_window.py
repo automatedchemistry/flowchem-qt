@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (
 )
 from qfluentwidgets import PushButton
 
+from app.bundle import bundled_python
 from app.server_command import autodiscover_command
 from app.server_manager import ServerManager
 from app.tabs.config_tab import ConfigTab
@@ -88,7 +89,8 @@ class MainWindow(QMainWindow):
         self.shortcut_btn.setToolTip("Create a Windows shortcut for FlowChem Manager.")
         self.shortcut_btn.clicked.connect(self._create_shortcut)
         status_bar.addPermanentWidget(self.shortcut_btn)
-        self.shortcut_btn.setVisible(IS_WINDOWS)
+        # The Windows installer creates the shortcuts for the installed app.
+        self.shortcut_btn.setVisible(IS_WINDOWS and bundled_python() is None)
         self.theme_btn = PushButton()
         self.theme_btn.clicked.connect(self._toggle_theme)
         self._update_theme_button()

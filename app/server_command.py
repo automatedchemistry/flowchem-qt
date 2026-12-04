@@ -7,11 +7,16 @@ in step with those settings; everything else the user typed is left alone.
 
 The Discover tab runs ``flowchem-autodiscover`` the same way the server command
 runs flowchem (``autodiscover_command``), so one edit makes both work.
+
+In the app installed by the Windows installer, the default command runs FlowChem
+with the app's own Python (``python.exe -I -m flowchem``), see ``app.bundle``.
 """
 
 import shutil
 from dataclasses import dataclass
 from itertools import islice
+
+from app.bundle import PYTHON_FLAGS, bundled_python
 
 _SCRIPT = "flowchem"
 _SIM_SCRIPT = "flowchem-sim"
@@ -97,8 +102,9 @@ def default_launcher(script: str = _SCRIPT) -> list[str]:
 
 def default_command(options: ServerOptions) -> str:
     """The command used until the user edits it."""
-    program = _SIM_SCRIPT if options.sim else _SCRIPT
-    return join_command([*default_launcher(), program, *_option_args(options)])
+    script, module = (_SIM_SCRIPT, _SIM_MODULE) if options.sim else (_SCRIPT, _MODULE)
+    call = _default_call(module, [*default_launcher(), script])
+    return join_command([*call, *_option_args(options)])
 
 
 def apply_server_options(command: str, options: ServerOptions) -> str | None:
@@ -132,20 +138,35 @@ def autodiscover_command(server_command: str) -> list[str]:
     It reaches FlowChem the way ``server_command`` does: with the same launcher in
     front (``uv run --project ...``), from the same folder when flowchem is given
     as a path, and as a module when flowchem runs with ``python -m``. A command
-    that does not run flowchem falls back to the bare ``flowchem-autodiscover``,
-    found like the default server command (``default_launcher``).
+    that does not run flowchem falls back to the way the default server command
+    reaches FlowChem (``_default_call``).
     """
     args = split_command(server_command)
     found = _find_program(args)
     if found is None:
-        launcher = default_launcher(_AUTODISCOVER_SCRIPT)
-        return [*launcher, _AUTODISCOVER_SCRIPT, *_AUTODISCOVER_ARGS]
+        call = _default_call(
+            _AUTODISCOVER_MODULE,
+            [*default_launcher(_AUTODISCOVER_SCRIPT), _AUTODISCOVER_SCRIPT],
+        )
+        return [*call, *_AUTODISCOVER_ARGS]
     index, is_module = found
     if is_module:
         program = _AUTODISCOVER_MODULE
     else:
         program = _renamed(args[index], _AUTODISCOVER_SCRIPT)
     return [*args[:index], program, *_AUTODISCOVER_ARGS]
+
+
+def _default_call(module: str, otherwise: list[str]) -> list[str]:
+    """How a default command runs a FlowChem program.
+
+    The installed app runs ``module`` with its own Python; anywhere else the
+    command is ``otherwise``.
+    """
+    python = bundled_python()
+    if python is not None:
+        return [str(python), *PYTHON_FLAGS, "-m", module]
+    return otherwise
 
 
 def _quote(arg: str) -> str:

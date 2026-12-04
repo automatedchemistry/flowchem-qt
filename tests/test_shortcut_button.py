@@ -31,9 +31,13 @@ def get_app():
     return _APP
 
 
-def create_window(monkeypatch, *, windows=True):
+def create_window(monkeypatch, *, windows=True, bundled=False):
     get_app()
     monkeypatch.setattr(main_window, "IS_WINDOWS", windows)
+    python = Path(r"C:\Program Files\FlowChem Manager\python\python.exe")
+    monkeypatch.setattr(
+        main_window, "bundled_python", lambda: python if bundled else None
+    )
     return MainWindow(minimize_to_tray=False, settings=FakeSettings())
 
 
@@ -53,6 +57,15 @@ def test_shortcut_button_is_beside_theme_button_on_windows(monkeypatch):
 
 def test_shortcut_button_is_hidden_outside_windows(monkeypatch):
     window = create_window(monkeypatch, windows=False)
+
+    assert window.shortcut_btn.isHidden()
+
+    window.close()
+
+
+def test_shortcut_button_is_hidden_in_the_installed_app(monkeypatch):
+    # The Windows installer creates the shortcuts itself.
+    window = create_window(monkeypatch, bundled=True)
 
     assert window.shortcut_btn.isHidden()
 

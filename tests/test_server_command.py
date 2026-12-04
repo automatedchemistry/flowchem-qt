@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.server_command import (
@@ -10,9 +12,24 @@ from app.server_command import (
     split_command,
 )
 
+BUNDLED_PYTHON = Path(r"C:\Program Files\FlowChem Manager\python\python.exe")
+
 
 def fake_which(*found):
     return lambda name: f"/usr/bin/{name}" if name in found else None
+
+
+@pytest.fixture(autouse=True)
+def not_installed_app(monkeypatch):
+    """Run as a pip or development install unless a test says otherwise."""
+    monkeypatch.setattr("app.server_command.bundled_python", lambda: None)
+
+
+@pytest.fixture
+def installed_app(monkeypatch):
+    """Run as the app from the Windows installer, with flowchem and uv on PATH."""
+    monkeypatch.setattr("app.server_command.bundled_python", lambda: BUNDLED_PYTHON)
+    monkeypatch.setattr("app.server_command.shutil.which", fake_which("flowchem", "uv"))
 
 
 def test_split_keeps_windows_paths_and_quoted_spaces():
@@ -248,3 +265,39 @@ def test_autodiscover_without_flowchem_command_prefers_the_script_on_path(
     )
 
     assert autodiscover_command("") == ["flowchem-autodiscover", "--assume-yes"]
+
+
+def test_installed_app_runs_flowchem_with_its_own_python(installed_app):
+    assert default_command(ServerOptions("config.toml", debug=True)) == (
+        r'"C:\Program Files\FlowChem Manager\python\python.exe" -I -m flowchem'
+        " config.toml --host 127.0.0.1 --debug"
+    )
+
+
+def test_installed_app_switches_its_own_python_to_the_simulator(installed_app):
+    command = default_command(ServerOptions("config.toml"))
+
+    assert apply_server_options(command, ServerOptions("config.toml", sim=True)) == (
+        r'"C:\Program Files\FlowChem Manager\python\python.exe" -I -m flowchem.sim'
+        " config.toml --host 127.0.0.1"
+    )
+    assert default_command(ServerOptions("config.toml", sim=True)) == (
+        r'"C:\Program Files\FlowChem Manager\python\python.exe" -I -m flowchem.sim'
+        " config.toml --host 127.0.0.1"
+    )
+
+
+@pytest.mark.parametrize("server_command", ["", "run-flowchem.bat config.toml"])
+def test_installed_app_runs_autodiscover_with_its_own_python(
+    installed_app, server_command
+):
+    expected = [
+        str(BUNDLED_PYTHON),
+        "-I",
+        "-m",
+        "flowchem.utils.device_finder",
+        "--assume-yes",
+    ]
+
+    assert autodiscover_command(server_command) == expected
+    assert autodiscover_command(default_command(ServerOptions("x.toml"))) == expected

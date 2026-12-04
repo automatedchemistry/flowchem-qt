@@ -1,3 +1,4 @@
+import tempfile
 from collections.abc import Callable
 
 from PyQt5.QtCore import QProcess
@@ -37,6 +38,8 @@ class DiscoverTab(QWidget):
         self._cfg = config_tab
         self._command = command or (lambda: autodiscover_command(""))
         self._program = ""
+        # The working folder of the run in progress, None when none is running.
+        self._workdir: tempfile.TemporaryDirectory[str] | None = None
         self._proc = QProcess(self)
 
         self.output = QPlainTextEdit(readOnly=True)
@@ -69,6 +72,8 @@ class DiscoverTab(QWidget):
         self._proc.errorOccurred.connect(self._on_error)
 
     def _run(self):
+        if self._workdir is not None:
+            return  # autodiscover is still running
         reply = QMessageBox.warning(
             self,
             "Warning",
@@ -81,6 +86,12 @@ class DiscoverTab(QWidget):
         self._program, *args = command
         self.output.clear()
         self.copy_btn.setEnabled(False)
+        # A fresh folder for each run: autodiscover writes flowchem_config.toml
+        # into its working folder and refuses to run while that file exists.
+        self._workdir = tempfile.TemporaryDirectory(
+            prefix="flowchem-autodiscover-", ignore_cleanup_errors=True
+        )
+        self._proc.setWorkingDirectory(self._workdir.name)
         logger.info(f"Running autodiscover: {join_command(command)}")
         self._proc.start(self._program, args)
 
@@ -90,6 +101,7 @@ class DiscoverTab(QWidget):
             self.output.appendPlainText(text)
 
     def _on_finished(self, exit_code, _status):
+        self._remove_workdir()
         logger.info(f"Autodiscover finished (exit code {exit_code})")
         self.copy_btn.setEnabled(bool(self.output.toPlainText()))
 
@@ -101,6 +113,13 @@ class DiscoverTab(QWidget):
         )
         logger.error(f"Autodiscover process error: {msg}")
         self.output.appendPlainText(msg)
+        if error == QProcess.FailedToStart:
+            self._remove_workdir()
+
+    def _remove_workdir(self):
+        if self._workdir is not None:
+            self._workdir.cleanup()
+            self._workdir = None
 
     def _copy_to_editor(self):
         self._cfg.set_content(self.output.toPlainText())
