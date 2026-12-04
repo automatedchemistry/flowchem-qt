@@ -1,0 +1,98 @@
+name: Windows installer
+
+# Runs the tests, then builds the FlowChem Manager installer
+# (scripts/build_installer.py), installs it silently, checks the installed app,
+# and uninstalls it. publish.yml calls this workflow on release tags and attaches
+# the installer to the GitHub Release; flowchem-update.yml calls it to test a
+# FlowChem update before opening its pull request.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch or tag to test. Empty means the one that started the run.
+        type: string
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - "installer/**"
+      - "scripts/build_installer.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Build and test the Windows installer
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      # The versions in uv.lock, with the Python the installer bundles.
+      - name: Run the tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: uv run --frozen --python 3.14 --extra test pytest -q
+
+      - name: Install Inno Setup
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build the installer
+        run: python scripts/build_installer.py
+
+      - name: Install it silently
+        run: |
+          $setup = Get-Item dist\FlowChem-Manager-*-setup.exe
+          # A folder with a space, like Program Files.
+          $dir = Join-Path $env:RUNNER_TEMP "FlowChem Manager"
+          $log = Join-Path $env:RUNNER_TEMP "install.log"
+          $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$dir`" /LOG=`"$log`""
+          $process = Start-Process $setup.FullName -ArgumentList $arguments -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            Get-Content $log
+            exit $process.ExitCode
+          }
+          "INSTALL_DIR=$dir" >> $env:GITHUB_ENV
+
+      - name: Check the installed app
+        run: python scripts/build_installer.py --check "$env:INSTALL_DIR"
+
+      - name: Uninstall it
+        run: |
+          $uninstaller = Join-Path $env:INSTALL_DIR "unins000.exe"
+          Start-Process $uninstaller -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+          # The uninstaller hands over to a copy of itself, so wait for the files to go.
+          $python = Join-Path $env:INSTALL_DIR "python"
+          for ($i = 0; $i -lt 60 -and (Test-Path $python); $i++) { Start-Sleep -Seconds 2 }
+          if (Test-Path $python) {
+            Write-Error "Uninstalling left $python behind"
+            exit 1
+          }
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/FlowChem-Manager-*-setup.exe
+          if-no-files-found: error

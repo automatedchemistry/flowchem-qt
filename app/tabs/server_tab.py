@@ -19,6 +19,7 @@ from qfluentwidgets import (
     PushButton,
 )
 
+from app.bundle import bundled_python
 from app.server_command import (
     ServerOptions,
     apply_server_options,
@@ -98,7 +99,10 @@ class ServerTab(QWidget):
         command_row = QHBoxLayout()
         command_row.addWidget(self.command_edit)
         command_row.addWidget(self.command_reset_btn)
-        command_box = QVBoxLayout()
+        self.command_label = QLabel("Command:")
+        self.command_box = QWidget()
+        command_box = QVBoxLayout(self.command_box)
+        command_box.setContentsMargins(0, 0, 0, 0)
         command_box.addLayout(command_row)
         command_box.addWidget(self.command_hint)
 
@@ -108,7 +112,14 @@ class ServerTab(QWidget):
         form.addRow("", self.sim_chk)
         form.addRow("Server access:", self.access_combo)
         form.addRow("", self.access_description)
-        form.addRow("Command:", command_box)
+        form.addRow(self.command_label, self.command_box)
+
+        # The installed app always runs its bundled FlowChem, so its command is
+        # neither shown nor editable. The hidden field still holds it for Start
+        # and the Discover tab.
+        self._fixed_command = bundled_python() is not None
+        self.command_label.setVisible(not self._fixed_command)
+        self.command_box.setVisible(not self._fixed_command)
 
         btn_row = QHBoxLayout()
         btn_row.addWidget(self.toggle_btn)
@@ -120,7 +131,11 @@ class ServerTab(QWidget):
         layout.addLayout(btn_row)
         layout.addStretch()
 
-        saved_command = self._settings.value(_COMMAND_KEY, "")
+        # pip and development installs share these settings, so a command saved
+        # there (such as uv run …) must not replace the installed app's own.
+        saved_command = (
+            "" if self._fixed_command else self._settings.value(_COMMAND_KEY, "")
+        )
         self.command_edit.setText(saved_command or default_command(self._options()))
         self._sync_command()
 
@@ -130,7 +145,8 @@ class ServerTab(QWidget):
         self.debug_chk.toggled.connect(self._sync_command)
         self.sim_chk.toggled.connect(self._sync_command)
         config_tab.config_path_changed.connect(self._sync_command)
-        self.command_edit.textEdited.connect(self._save_command)
+        if not self._fixed_command:
+            self.command_edit.textEdited.connect(self._save_command)
         self.command_edit.editingFinished.connect(self._sync_command)
         self.command_reset_btn.clicked.connect(self._reset_command)
         server_manager.started.connect(self._on_started)

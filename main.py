@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PyQt5.QtWidgets import QApplication, QMessageBox
 
+from app.bundle import leave_install_folder
 from app.cli import parse_args
 from app.single_instance import (
     InstanceStatus,
@@ -22,6 +23,7 @@ def _set_windows_app_id():
 
 
 def main(argv: list[str] | None = None) -> int:
+    leave_install_folder()
     _set_windows_app_id()
     argv = sys.argv if argv is None else argv
     args, qt_argv = parse_args(argv)

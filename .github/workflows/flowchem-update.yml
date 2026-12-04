@@ -1,0 +1,117 @@
+name: FlowChem update
+
+# flowchem-qt X.Y.Z always ships FlowChem X.Y.Z. Every day, this workflow looks
+# for a newer FlowChem on PyPI. When there is one, it moves flowchem-qt to the
+# same version on a branch (pyproject.toml and uv.lock), runs the tests and the
+# installer checks on it, and opens a pull request. Merge it, then push the tag
+# to release.
+#
+# - If uv can't resolve the new FlowChem, nothing is pushed and the next day's
+#   run tries again.
+# - If the tests or the installer checks fail, the branch stays and later runs
+#   skip that version. Delete the branch to try again.
+# - Opening the pull request needs Settings > Actions > General > "Allow GitHub
+#   Actions to create and approve pull requests". Pull requests opened by this
+#   workflow don't start other workflows by themselves: close and reopen one to
+#   run them.
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flowchem-update
+
+jobs:
+  check:
+    name: Look for a new FlowChem
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      branch: ${{ steps.check.outputs.branch }}
+      needed: ${{ steps.check.outputs.needed }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Compare PyPI with the pinned FlowChem
+        id: check
+        run: uv run --no-project --with packaging python scripts/flowchem_update.py check
+
+  bump:
+    name: Move flowchem-qt to the new FlowChem
+    needs: check
+    if: needs.check.outputs.needed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Set both versions
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: uv run --no-project --with packaging python scripts/flowchem_update.py apply "$VERSION"
+
+      - name: Update uv.lock
+        run: uv lock --upgrade-package flowchem
+
+      - name: Push the branch
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+          BRANCH: ${{ needs.check.outputs.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -am "build: update FlowChem to $VERSION"
+          git push origin "$BRANCH"
+
+  installer:
+    name: Test the new FlowChem
+    needs: [check, bump]
+    uses: ./.github/workflows/installer.yml
+    with:
+      ref: ${{ needs.check.outputs.branch }}
+
+  pull-request:
+    name: Open the pull request
+    needs: [check, installer]
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Open the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.version }}
+          BRANCH: ${{ needs.check.outputs.branch }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body=$(cat <<EOF
+          FlowChem $VERSION is out: https://github.com/automatedchemistry/flowchem/releases/tag/v$VERSION
+
+          This moves flowchem-qt to the same version: \`pyproject.toml\` (its version and the FlowChem pin) and \`uv.lock\`. The tests and the Windows installer passed on this branch: $RUN_URL
+
+          To release it after merging:
+
+              git tag v$VERSION
+              git push origin v$VERSION
+          EOF
+          )
+          gh pr create --base main --head "$BRANCH" --title "Update FlowChem to $VERSION" --body "$body"

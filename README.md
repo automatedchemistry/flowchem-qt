@@ -10,11 +10,26 @@
 
 ## Requirements
 
-- Python ≥ 3.11
-- GUI runtime: PyQt5 and PyQt-Fluent-Widgets
-- FlowChem installed and available on `PATH` (activate your FlowChem virtualenv before launching), or a [server command](#server-command) that reaches it, such as `uv run flowchem`
+- **Windows installer:** Windows 10 or 11, 64-bit. Nothing else: the installer brings its own Python with FlowChem.
+- **pip install:**
+  - Python ≥ 3.11
+  - GUI runtime: PyQt5 and PyQt-Fluent-Widgets
+  - FlowChem installed and available on `PATH` (activate your FlowChem virtualenv before launching), or a [server command](#server-command) that reaches it, such as `uv run flowchem`
 
 ## Installation
+
+### Windows installer (recommended)
+
+Download `FlowChem-Manager-<version>-setup.exe` from the [Releases](https://github.com/automatedchemistry/flowchem-qt/releases) page and run it. It installs FlowChem Manager together with its own Python and FlowChem, so nothing else needs to be installed.
+
+- Choose **Install for all users** (into `C:\Program Files`, needs administrator rights) or **Install for me only** (no administrator rights needed).
+- Start **FlowChem Manager** from the Start menu, or from the desktop shortcut if you chose one.
+- The installer isn't code-signed yet, so Windows SmartScreen may warn about it: click **More info**, then **Run anyway**.
+- When the server first starts, Windows Firewall may ask whether **Python** can use the network. Allow it if other computers on your network should reach the server.
+- **Updates:** once a day, the app checks GitHub for a newer version. When there is one, an update icon appears beside the theme button. Hover over it to see what's new, and click it to install the update: FlowChem Manager closes and starts again when it's done. Stop the server first. Installs for all users ask for administrator rights during the update. Running a newer installer yourself works too.
+- To remove the app, use **Settings → Apps**. Your settings are kept.
+
+### With pip
 
 ```bash
 pip install flowchem-qt
@@ -28,7 +43,34 @@ pip install -e .
 
 For development, use a fresh virtual environment when switching Qt bindings. The QFluentWidgets PyQt5, PyQt6, PySide2, and PySide6 packages all provide the same `qfluentwidgets` import package, so they should not be installed together.
 
-PyQt5 and PyQt-Fluent-Widgets are GPL/commercial-license runtime dependencies. The FlowChem Qt application license is unchanged, but downstream distribution should account for those dependency licenses.
+### Versions
+
+flowchem-qt and FlowChem share version numbers: flowchem-qt 1.2.0 ships and requires FlowChem 1.2.0. A new flowchem-qt is released whenever FlowChem releases a new version, and changes to flowchem-qt in between ship with that release.
+
+### Licenses
+
+PyQt5 and PyQt-Fluent-Widgets are GPL/commercial-license runtime dependencies. The FlowChem Qt application license is unchanged, but downstream distribution should account for those dependency licenses. The Windows installer redistributes them, along with Qt (LGPL) and Python; `THIRD-PARTY-NOTICES.txt` in the install folder lists every bundled package and its license.
+
+### Building the Windows installer
+
+On Windows, with [uv](https://docs.astral.sh/uv/) and [Inno Setup 6](https://jrsoftware.org/isinfo.php) installed (`winget install JRSoftware.InnoSetup`):
+
+```powershell
+python scripts\build_installer.py
+```
+
+The script downloads the python.org embeddable Python, installs flowchem-qt and the versions pinned in `uv.lock` into it, checks that the app and FlowChem run with it, and writes `dist\FlowChem-Manager-<version>-setup.exe`. Without Inno Setup it stops before that last step, leaving the installer's contents in `build\installer\stage`. CI builds and tests the installer (`.github/workflows/installer.yml`), and attaches it to the GitHub Release of every version tag.
+
+### Releasing
+
+Releases follow FlowChem's. Every day, the FlowChem update workflow (`.github/workflows/flowchem-update.yml`) checks PyPI. When FlowChem has published a new version, it moves flowchem-qt to the same version on a branch, runs the tests and the installer checks there, and opens a pull request. Merge it, then push the tag:
+
+```bash
+git tag v1.3.0
+git push origin v1.3.0
+```
+
+The Publish workflow then releases to PyPI and creates the GitHub Release with the installer, and installed apps offer the update within a day.
 
 ## Usage
 
@@ -65,7 +107,8 @@ On Windows, the **Create shortcut** button beside the theme button provides the
 same setup from the GUI. Choose a destination folder and the application rebuilds
 `flowchem-qt.bat` using the Python environment currently running the GUI, then
 creates `FlowChem Qt.lnk` with the FlowChem icon. Recreate the shortcut if the
-project or an external Python environment is moved.
+project or an external Python environment is moved. The app installed with the
+Windows installer doesn't show this button: the installer creates its shortcuts.
 
 ---
 
@@ -124,13 +167,17 @@ The **Command** field shows exactly what **Start** runs, for example:
 flowchem-sim "D:\Lab configs\config.toml" --host 127.0.0.1 --debug
 ```
 
-By default it is `flowchem …`, or `uv run flowchem …` when `flowchem` is not on `PATH` but `uv` is. If FlowChem is installed somewhere else, edit the command to match:
+By default it is `flowchem …`, or `uv run flowchem …` when `flowchem` is not on `PATH` but `uv` is.
+
+The app installed with the [Windows installer](#windows-installer-recommended) doesn't show the **Command** field: it always runs its bundled FlowChem with its own Python (`"C:\Program Files\FlowChem Manager\python\python.exe" -I -m flowchem …`, where `-I` keeps packages installed for your user account out of it), whatever command another FlowChem Manager saved.
+
+If FlowChem is installed somewhere else, edit the command to match:
 
 - Put a launcher in front, such as `uv run` or `uv run --project C:\path\to\project`. `uv run` updates that project's environment before every start; use `uv run --no-sync` to skip this, for example on an offline lab PC.
 - Replace `flowchem` with its full path, such as `C:\envs\flowchem\Scripts\flowchem.exe`.
 - Add other FlowChem options at the end, such as `--log server.log`.
 
-The program name (`flowchem` or `flowchem-sim`), the config file, `--host`, and `--debug` always follow the settings above; everything else you type is kept. Wrap paths that contain spaces in double quotes. Your edits are remembered between sessions, and **Reset** restores the default. A command that runs neither `flowchem` nor `flowchem-sim`, such as a script of your own, runs exactly as typed, and the settings above don't change it.
+The program name (`flowchem` or `flowchem-sim`; `-m flowchem` or `-m flowchem.sim` when run with Python), the config file, `--host`, and `--debug` always follow the settings above; everything else you type is kept. Wrap paths that contain spaces in double quotes. Your edits are remembered between sessions, and **Reset** restores the default. A command that runs neither `flowchem` nor `flowchem-sim`, such as a script of your own, runs exactly as typed, and the settings above don't change it.
 
 ---
 
@@ -138,7 +185,9 @@ The program name (`flowchem` or `flowchem-sim`), the config file, `--host`, and 
 
 Run `flowchem-autodiscover` to detect connected devices and generate a starter config.
 
-Autodiscover reaches FlowChem the same way as the [server command](#server-command): with the same launcher in front (`uv run --project C:\path\to\project flowchem-autodiscover`), or from the same folder when the command gives the full path to `flowchem.exe`. If it can't be started, the error appears in the output area.
+Autodiscover reaches FlowChem the same way as the [server command](#server-command): with the same launcher in front (`uv run --project C:\path\to\project flowchem-autodiscover`), from the same folder when the command gives the full path to `flowchem.exe`, or with the same Python when the command runs `python -m flowchem` (as in the installed app). If it can't be started, the error appears in the output area.
+
+Each run works in a new temporary folder, so autodiscover can run again and leaves no files behind. To keep the generated configuration, use **Copy to editor** and save it from the Config editor.
 
 <p align="center">
   <img src="resources/discover.png" alt="Discover tab" width="480"/>
